@@ -103,7 +103,7 @@ test('首次离线启动默认进入今日且仅使用隔离数据目录', async
   }
 })
 
-test('快速添加今日任务后立即显示', async () => {
+test('回车和更多信息创建今日任务后立即显示并清空输入', async () => {
   const localAppData = await createIsolatedLocalAppData()
   let running: RunningTodoApp | null = null
   try {
@@ -116,6 +116,26 @@ test('快速添加今日任务后立即显示', async () => {
     await expect(running.page.locator('article.task-card').filter({ hasText: title })).toBeVisible()
     await expect(quickInput).toHaveValue('')
     await expect(running.page.getByText('已加入今日清单')).toBeVisible()
+
+    const detailedTitle = 'E2E 今日任务：补充任务信息'
+    await quickInput.fill(detailedTitle)
+    await running.page.getByRole('button', { name: '更多信息' }).click()
+    const composer = running.page.getByRole('dialog', { name: '新建任务' })
+    await expect(composer.getByLabel(/^任务标题/)).toHaveValue(detailedTitle)
+    await composer.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(quickInput).toHaveValue(detailedTitle)
+
+    await running.page.getByRole('button', { name: '更多信息' }).click()
+    await composer.getByLabel('备注', { exact: true }).fill('补充完成标准')
+    await composer.getByRole('button', { name: '创建任务', exact: true }).click()
+    await expect(composer).not.toBeVisible()
+    await expect(running.page.locator('article.task-card').filter({ hasText: detailedTitle })).toBeVisible()
+    await expect(quickInput).toHaveValue('')
+    await quickInput.press('Enter')
+    await expect(running.page.locator('article.task-card')).toHaveCount(2)
+    const artifactDirectory = resolve(import.meta.dirname, '../../artifacts/e2e')
+    await mkdir(artifactDirectory, { recursive: true })
+    await running.page.screenshot({ path: join(artifactDirectory, 'today-task-created.png'), fullPage: true, animations: 'disabled' })
   } finally {
     await closeTodoApp(running)
     await removeIsolatedLocalAppData(localAppData)
@@ -297,7 +317,7 @@ test('晨间复盘改期与今日四象限拖拽在重启后保留', async () =>
   }
 })
 
-test('计划开始与完成时间可编辑、跨日归入今日且日历仅落在完成日', async () => {
+test('点击日期输入框即可选日期，跨日归入今日且日历仅落在完成日', async () => {
   const localAppData = await createIsolatedLocalAppData()
   let running: RunningTodoApp | null = null
   try {
@@ -314,9 +334,18 @@ test('计划开始与完成时间可编辑、跨日归入今日且日历仅落�
       }
       return { today, start: offset(-1), end: offset(2), invalidStart: offset(3), tomorrow: offset(1) }
     })
-    await page.getByRole('button', { name: '手动添加' }).click()
+    await page.getByRole('button', { name: '更多信息' }).click()
     const composer = page.getByRole('dialog', { name: '新建任务' })
     await composer.getByLabel(/^任务标题/).fill('准备下一轮迭代')
+    // Click the input body, away from the native calendar icon, and select a day.
+    await composer.getByLabel('计划完成时间').click({ position: { x: 160, y: 18 } })
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Enter')
+    await expect(composer.getByLabel('计划完成时间')).toHaveValue(dates.tomorrow)
+    await composer.getByLabel('计划开始时间').click({ position: { x: 160, y: 18 } })
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('Enter')
+    await expect(composer.getByLabel('计划开始时间')).toHaveValue(dates.start)
     await composer.getByLabel('计划完成时间').fill(dates.end)
     await composer.getByLabel('计划开始时间').fill(dates.invalidStart)
     await expect(composer.getByRole('alert')).toHaveText('计划开始时间不能晚于计划完成时间')
@@ -346,7 +375,7 @@ test('计划开始与完成时间可编辑、跨日归入今日且日历仅落�
     await task.getByLabel('选择计划开始时间').fill(dates.tomorrow)
     await task.getByRole('button', { name: '保存时间' }).click()
     await expect(task).toHaveCount(0)
-    await page.getByRole('button', { name: '手动添加' }).click()
+    await page.getByRole('button', { name: '更多信息' }).click()
     await composer.getByLabel(/^任务标题/).fill('只安排了开始的事项')
     await composer.getByLabel('计划完成时间').clear()
     await composer.getByLabel('计划开始时间').fill(dates.start)

@@ -37,7 +37,7 @@ export function TodayPage({ today }: { today: string }) {
 
   const quickCreate = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (!quickTitle.trim()) return
+    if (quickBusy || !quickTitle.trim()) return
     setQuickBusy(true)
     try {
       await todoClient.tasks.create({ title: quickTitle.trim(), plannedOn: today })
@@ -79,7 +79,7 @@ export function TodayPage({ today }: { today: string }) {
       <form className="quick-add" onSubmit={quickCreate}>
         <span className="quick-add__plus">＋</span>
         <input ref={quickInputRef} aria-label="快速添加今日任务" value={quickTitle} onChange={(event) => setQuickTitle(event.target.value)} placeholder="快速添加今天要做的事，按 Enter 保存" maxLength={160} disabled={quickBusy} />
-        <button type="button" className="mini-button" onClick={() => composer.create({ plannedOn: today, title: quickTitle.trim() || undefined })}>手动添加</button>
+        <button type="button" className="mini-button" disabled={quickBusy} onClick={() => composer.create({ plannedOn: today, title: quickTitle.trim() || undefined }, () => setQuickTitle(''))}>更多信息</button>
       </form>
 
       <section className="content-section">

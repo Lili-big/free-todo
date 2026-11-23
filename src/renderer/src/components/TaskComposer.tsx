@@ -8,7 +8,7 @@ import { ErrorState, LoadingState } from './States'
 import { formatDate } from '../utils/date'
 
 type ComposerRequest =
-  | { kind: 'create'; defaultTitle?: string; defaultPlannedOn?: string | null; defaultProjectId?: string | null; defaultGoalId?: string | null }
+  | { kind: 'create'; defaultTitle?: string; defaultPlannedOn?: string | null; defaultProjectId?: string | null; defaultGoalId?: string | null; onCreated?: () => void }
   | { kind: 'edit'; task: TaskItem }
   | { kind: 'child'; parent: TaskItem }
   | { kind: 'next'; source: TaskItem }
@@ -19,7 +19,7 @@ interface TaskFormSubmission extends TaskDraft {
 
 interface ComposerContextValue {
   followup: (parent: TaskItem) => void
-  create: (defaults?: { title?: string; plannedOn?: string | null; projectId?: string | null; goalId?: string | null }) => void
+  create: (defaults?: { title?: string; plannedOn?: string | null; projectId?: string | null; goalId?: string | null }, onCreated?: () => void) => void
   edit: (task: TaskItem) => void
   child: (parent: TaskItem) => void
   nextStep: (source: TaskItem) => void
@@ -38,7 +38,7 @@ export function TaskComposerProvider({ children, today }: { children: ReactNode;
   const [request, setRequest] = useState<ComposerRequest | null>(null)
   const value = useMemo<ComposerContextValue>(() => ({
     followup: setParentFollowup,
-    create: (defaults) => setRequest({ kind: 'create', defaultTitle: defaults?.title, defaultPlannedOn: defaults?.plannedOn, defaultProjectId: defaults?.projectId, defaultGoalId: defaults?.goalId }),
+    create: (defaults, onCreated) => setRequest({ kind: 'create', defaultTitle: defaults?.title, defaultPlannedOn: defaults?.plannedOn, defaultProjectId: defaults?.projectId, defaultGoalId: defaults?.goalId, onCreated }),
     edit: (task) => setRequest({ kind: 'edit', task }),
     child: (parent) => setRequest({ kind: 'child', parent }),
     nextStep: (source) => setRequest({ kind: 'next', source })
@@ -181,6 +181,7 @@ function TaskDrawer({ request, today, onClose, onReplace }: {
                   if (request.kind === 'create') {
                     const created = await todoClient.tasks.create({ ...draft, parentTaskId: draft.newParentTitle ? null : draft.parentTaskId })
                     if (draft.newParentTitle) await todoClient.tasks.createParentAndAttach(created, draft.newParentTitle)
+                    request.onCreated?.()
                   } else if (request.kind === 'child') {
                     await todoClient.tasks.addChild(request.parent, draft)
                   } else if (request.kind === 'next') {
@@ -403,12 +404,12 @@ function TaskForm({ request, task, today, projects, goals, parentCandidates, bus
         <label className="field field--full"><span>支撑目标</span><select value={goalId} onChange={(event) => setGoalId(event.target.value)}><option value="">不关联目标</option>{goals.map((goal) => <option key={goal.id} value={goal.id}>{goal.name}</option>)}</select></label>
         <label className="field">
           <span>计划开始时间</span>
-          <input aria-label="计划开始时间" aria-invalid={invalidDateRange} aria-describedby={invalidDateRange ? 'task-date-range-error' : undefined} type="date" value={plannedStartOn} onChange={(event) => setPlannedStartOn(event.target.value)} />
+          <input aria-label="计划开始时间" aria-invalid={invalidDateRange} aria-describedby={invalidDateRange ? 'task-date-range-error' : undefined} type="date" value={plannedStartOn} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => setPlannedStartOn(event.target.value)} />
           <small>可不填写；只有开始时间时，任务仍在待分配中。</small>
         </label>
         <label className="field">
           <span>计划完成时间</span>
-          <input aria-label="计划完成时间" aria-invalid={invalidDateRange} aria-describedby={invalidDateRange ? 'task-date-range-error' : undefined} type="date" value={plannedOn} onChange={(event) => setPlannedOn(event.target.value)} />
+          <input aria-label="计划完成时间" aria-invalid={invalidDateRange} aria-describedby={invalidDateRange ? 'task-date-range-error' : undefined} type="date" value={plannedOn} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => setPlannedOn(event.target.value)} />
           {plannedOn && <small>{formatDate(plannedOn, { weekday: true })}</small>}
           {invalidDateRange && <small id="task-date-range-error" className="field-error" role="alert">计划开始时间不能晚于计划完成时间</small>}
         </label>

@@ -63,7 +63,8 @@ describe('TodayPage', () => {
     expect(screen.queryByRole('button', { name: '添加' })).not.toBeInTheDocument()
   })
 
-  it('没有遗留时隐藏整个区块，手动添加带入已输入标题', async () => {
+  it('没有遗留时隐藏整个区块，更多信息带入标题，取消保留输入，创建成功后清空', async () => {
+    const create = vi.fn(async () => ({ ok: true as const, data: { value: task('new', '带入详细设置的标题', '2026-09-02') } }))
     const getSnapshot = vi.fn(async () => ({ ok: true as const, data: {
       localDate: '2026-09-02', reviewCardState: 'FINISHED' as const,
       overdue: [], dueToday: [], completedToday: [],
@@ -71,7 +72,8 @@ describe('TodayPage', () => {
     } }))
     window.todoApi = {
       today: { getSnapshot },
-      tasks: { list: vi.fn(async () => ({ ok: true, data: { items: [], total: 0 } })) },
+      tasks: { create, list: vi.fn(async () => ({ ok: true, data: { items: [], total: 0 } })) },
+      goals: { list: vi.fn(async () => ({ ok: true, data: [] })) },
       projects: { list: vi.fn(async () => ({ ok: true, data: [] })) }
     } as unknown as TodoDesktopApi
 
@@ -80,9 +82,54 @@ describe('TodayPage', () => {
     const quickInput = await screen.findByLabelText('快速添加今日任务')
     expect(screen.queryByText('遗留待处理')).not.toBeInTheDocument()
     fireEvent.change(quickInput, { target: { value: '带入详细设置的标题' } })
-    fireEvent.click(screen.getByRole('button', { name: '手动添加' }))
+    await userEvent.click(screen.getByRole('button', { name: '更多信息' }))
 
     expect(await screen.findByRole('textbox', { name: /任务标题/ })).toHaveValue('带入详细设置的标题')
+    expect(quickInput).toHaveValue('带入详细设置的标题')
+    await userEvent.click(screen.getByRole('button', { name: /^取消$/ }))
+    expect(quickInput).toHaveValue('带入详细设置的标题')
+    expect(create).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: '更多信息' }))
+    await userEvent.type(screen.getByRole('textbox', { name: '备注' }), '补充验收范围')
+    await userEvent.click(screen.getByRole('button', { name: /^创建任务$/ }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '新建任务' })).not.toBeInTheDocument())
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ title: '带入详细设置的标题', notes: '补充验收范围', plannedOn: '2026-09-02' }))
+    expect(quickInput).toHaveValue('')
+
+    await userEvent.click(screen.getByRole('button', { name: '更多信息' }))
+    expect(screen.getByRole('textbox', { name: /任务标题/ })).toHaveValue('')
+    expect(screen.getByRole('textbox', { name: '备注' })).toHaveValue('')
+  })
+
+  it.each(['回车', '更多信息'])('%s 创建失败保留输入，重试成功后清空', async (entry) => {
+    const create = vi.fn()
+      .mockResolvedValueOnce({ ok: false, error: { code: 'INTERNAL_ERROR', message: '保存失败，请重试' } })
+      .mockResolvedValue({ ok: true, data: { value: task('new', '需要重试的任务', '2026-09-02') } })
+    window.todoApi = {
+      today: { getSnapshot: vi.fn(async () => ({ ok: true, data: { localDate: '2026-09-02', reviewCardState: 'FINISHED', overdue: [], dueToday: [], completedToday: [] } })) },
+      tasks: { create, list: vi.fn(async () => ({ ok: true, data: { items: [], total: 0 } })) },
+      goals: { list: vi.fn(async () => ({ ok: true, data: [] })) },
+      projects: { list: vi.fn(async () => ({ ok: true, data: [] })) }
+    } as unknown as TodoDesktopApi
+    render(<TodayPage today="2026-09-02" />, { wrapper })
+    const quickInput = await screen.findByLabelText('快速添加今日任务')
+    await userEvent.type(quickInput, '需要重试的任务')
+    if (entry === '更多信息') await userEvent.click(screen.getByRole('button', { name: '更多信息' }))
+    const submit = () => entry === '回车'
+      ? userEvent.type(quickInput, '{Enter}')
+      : userEvent.click(screen.getByRole('button', { name: /^创建任务$/ }))
+
+    await submit()
+    expect(await screen.findByText('保存失败，请重试')).toBeInTheDocument()
+    expect(quickInput).toHaveValue('需要重试的任务')
+    if (entry === '更多信息') expect(screen.getByRole('textbox', { name: /任务标题/ })).toHaveValue('需要重试的任务')
+
+    await submit()
+    await waitFor(() => expect(quickInput).toHaveValue(''))
+    expect(create).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '新建任务' })).not.toBeInTheDocument())
   })
 
   it('复盘中一键将遗留任务移至今天，遗留与确认今日同步刷新', async () => {
