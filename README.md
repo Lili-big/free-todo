@@ -92,7 +92,7 @@ build/               # 应用图标
 docs/                # 使用、开发文档与截图
 ```
 
-技术栈：Electron、React、TypeScript、Vite、SQLite（better-sqlite3 / Drizzle）、Vitest 与 Playwright。
+技术栈：Electron、React、TypeScript、Vite、SQLite（better-sqlite3）、Vitest 与 Playwright。
 
 历史设计资料：[V1.0 需求说明](个人待办管理软件需求说明-V1.0.md)、[V1.0 技术方案](个人待办管理软件技术方案-V1.0.md)。这些资料记录早期设计，当前行为以源码和最新使用文档为准。
 
